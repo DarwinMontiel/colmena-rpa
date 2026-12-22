@@ -17,8 +17,13 @@ mkdir -p "$ETC_DIR"
 if [[ ! -d "$APP_DIR/.git" ]]; then
   git clone "$REPO" "$APP_DIR"
 fi
-git -C "$APP_DIR" fetch --tags --quiet
-git -C "$APP_DIR" checkout --quiet "$VERSION"
+# El código queda a nombre de colmena: sin safe.directory, git se niega a operarlo como root y
+# la actualización de una versión ya instalada fallaría.
+repo() { git -c safe.directory="$APP_DIR" -C "$APP_DIR" "$@"; }
+repo fetch --tags --quiet
+repo checkout --quiet "$VERSION"
+# Si VERSION es una rama, avanza hasta lo último publicado (un tag no se mueve).
+if repo symbolic-ref --quiet HEAD >/dev/null; then repo merge --ff-only --quiet '@{upstream}'; fi
 
 python3 -m venv "$APP_DIR/.venv"
 "$APP_DIR/.venv/bin/pip" install --quiet --upgrade pip
