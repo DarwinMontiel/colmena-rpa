@@ -6,7 +6,9 @@ from uuid import uuid5
 
 import pytest
 
+from colmena_rpa.bots.payment_agreement import PaymentAgreementBot
 from colmena_rpa.bots.registry import BotRegistry
+from colmena_rpa.config import Settings
 from colmena_rpa.domain.errors import UnknownProcessError
 from colmena_rpa.producer.loader import (
     TASK_NAMESPACE,
@@ -45,8 +47,58 @@ class TestRegistry:
         with pytest.raises(ValueError, match="ya está registrado"):
             registry.register("a", lambda: ScriptedBot([]))
 
+    def test_a_failed_setup_is_cleaned_up_and_can_be_retried(self) -> None:
+        class FlakyBot(ScriptedBot):
+            def setup(self) -> None:
+                super().setup()
+                if self.setups == 1:
+                    raise RuntimeError("no hay memoria para el navegador")
+
+        bot = FlakyBot([])
+        registry = BotRegistry()
+        registry.register("scripted", lambda: bot)
+
+        with pytest.raises(RuntimeError, match="memoria"):
+            registry.get("scripted")
+        assert bot.teardowns == 1
+        assert registry.get("scripted") is bot
+
+
+class TestPaymentAgreementTeardown:
+    def test_playwright_stops_even_if_the_browser_died(self, settings: Settings) -> None:
+        stopped: list[str] = []
+
+        class Dead:
+            def close(self) -> None:
+                raise RuntimeError("Target closed")
+
+        class FakePlaywright:
+            def stop(self) -> None:
+                stopped.append("playwright")
+
+        bot = PaymentAgreementBot(settings)
+        bot._context = bot._browser = Dead()  # type: ignore[assignment]
+        bot._pw = FakePlaywright()  # type: ignore[assignment]
+
+        bot.teardown()
+
+        assert stopped == ["playwright"]
+
 
 class TestLoader:
+    def test_reference_keeps_leading_zeros_and_odd_numbers_stay_as_text(
+        self, tmp_path: Path
+    ) -> None:
+        csv_file = tmp_path / "lote.csv"
+        csv_file.write_text(
+            "documento,cuotas,valor_cuota,referencia\n1012345678,1_0,nan,00123\n", encoding="utf-8"
+        )
+        [msg] = list(read_tasks(csv_file, "p", "l"))
+
+        assert msg.payload["referencia"] == "00123"
+        assert msg.payload["cuotas"] == "1_0"
+        assert msg.payload["valor_cuota"] == "nan"
+
     def test_reads_rows_and_keeps_document_as_string(self, tmp_path: Path) -> None:
         csv_file = tmp_path / "lote.csv"
         csv_file.write_text(

@@ -158,6 +158,7 @@ class TaskRepository:
             event="RETRY_SCHEDULED",
             detail=f"reintento en {delay_seconds}s: {error}",
             values={"last_error": error},
+            unless_final=True,
         )
 
     def mark_done(self, task_id: UUID, attempt: int, output: dict[str, Any]) -> None:
@@ -178,6 +179,7 @@ class TaskRepository:
             event="FAILED",
             detail=error,
             values={"last_error": error, "finished_at": self._clock()},
+            unless_final=True,
         )
 
     def requeue(
@@ -315,13 +317,24 @@ class TaskRepository:
         event: str,
         detail: str | None,
         values: dict[str, Any],
+        unless_final: bool = False,
     ) -> None:
+        """Cambia el estado y deja el evento.
+
+        Con ``unless_final`` una falla tardía no pisa un estado final: si la obrera A perdió la
+        conexión y la B terminó la reentrega, el error de A no debe reabrir la tarea.
+        """
+        condition = tasks.c.id == task_id
+        if unless_final:
+            condition &= tasks.c.status.not_in([TaskStatus.DONE, TaskStatus.FAILED])
         with self._engine.begin() as conn:
-            conn.execute(
+            changed = conn.execute(
                 update(tasks)
-                .where(tasks.c.id == task_id)
+                .where(condition)
                 .values(status=status, attempts=attempt, updated_at=self._clock(), **values)
-            )
+            ).rowcount
+            if changed != 1:
+                return
             self._event(conn, task_id, event, attempt, detail, None)
 
     def _event(
