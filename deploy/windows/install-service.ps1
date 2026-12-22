@@ -21,6 +21,9 @@ $ErrorActionPreference = "Stop"
 if (-not (Test-Path "$AppDir\.git")) { git clone $Repo $AppDir }
 git -C $AppDir fetch --tags --quiet
 git -C $AppDir checkout --quiet $Version
+# Si Version es una rama, avanza hasta lo último publicado (un tag no se mueve).
+git -C $AppDir symbolic-ref --quiet HEAD | Out-Null
+if ($LASTEXITCODE -eq 0) { git -C $AppDir merge --ff-only --quiet '@{upstream}' }
 
 python -m venv "$AppDir\.venv"
 & "$AppDir\.venv\Scripts\python.exe" -m pip install --quiet --upgrade pip
