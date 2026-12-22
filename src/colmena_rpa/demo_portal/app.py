@@ -130,8 +130,9 @@ def create_portal(
         password_: Annotated[str, Form(alias="password")] = "",
     ) -> Response:
         if not (
-            secrets.compare_digest(username_, username)
-            and secrets.compare_digest(password_, password)
+            # En bytes: compare_digest rechaza textos con tildes o eñes.
+            secrets.compare_digest(username_.encode(), username.encode())
+            and secrets.compare_digest(password_.encode(), password.encode())
         ):
             return render(
                 "login.html", status=401, title="Iniciar sesión", error="Credenciales inválidas"

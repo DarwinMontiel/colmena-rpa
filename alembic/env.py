@@ -12,7 +12,8 @@ config = context.config
 # Aplica la sección de logging de alembic.ini (sin ella, `alembic upgrade` no informa nada).
 if config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
-config.set_main_option("sqlalchemy.url", get_settings().database_url)
+# ConfigParser interpreta «%»: una contraseña codificada (p. ej. %40) rompería la migración.
+config.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
 target_metadata = metadata
 
 

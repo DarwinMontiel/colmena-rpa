@@ -3,6 +3,19 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Corregido
+- Si el navegador se caía o no alcanzaba a abrir, Playwright quedaba a medio cerrar y la obrera no
+  podía volver a iniciarlo: todas las tareas siguientes fallaban hasta reiniciar el servicio.
+- Una falla tardía de una obrera sin conexión ya no reabre una tarea que otra terminó.
+- `alembic upgrade` fallaba si la URL de la base tenía `%` (contraseñas codificadas).
+- La columna `referencia` del CSV se lee como texto; `nan`, `inf` y `1_000` ya no pasan por números.
+- La espera entre reconexiones vuelve a 1 s después de una conexión sana.
+- `install.sh` fallaba al actualizar una instalación existente (`dubious ownership`) y, como el
+  script de Windows, no avanzaba si la versión pedida era una rama.
+- El portal demo respondía 500 a un usuario con tildes; el panel podía mostrar el filtro anterior.
+
 ## [2.0.0] - 2026-11-12
 
 El proyecto pasa a llamarse **Colmena RPA** (antes `rpa-orchestrator`).

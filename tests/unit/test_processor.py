@@ -157,3 +157,24 @@ def test_bot_is_recreated_after_system_error(repo, message):
 
     assert len(created) == 2
     assert created[0].teardowns == 1
+
+
+@pytest.mark.parametrize("late", ["mark_retrying", "mark_failed"])
+def test_a_late_failure_does_not_reopen_a_finished_task(
+    repo: TaskRepository, message: TaskMessage, late: str
+) -> None:
+    """Otra obrera terminó la reentrega mientras la primera seguía trabajando sin conexión."""
+    repo.mark_running(message, "obrera-a")
+    repo.mark_running(message, "obrera-b")
+    repo.mark_done(message.task_id, 1, {"confirmation": "AC-1"})
+
+    if late == "mark_retrying":
+        repo.mark_retrying(message.task_id, 1, "timeout", 10)
+    else:
+        repo.mark_failed(message.task_id, 1, "timeout")
+
+    record = repo.get(message.task_id)
+    assert record is not None
+    assert record.status is TaskStatus.DONE
+    assert record.last_error is None
+    assert record.events[-1]["event"] == "COMPLETED"

@@ -9,6 +9,7 @@ de RabbitMQ, reintento), el portal devuelve la misma confirmación en vez de dup
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -53,12 +54,21 @@ class PaymentAgreementBot(Bot):
         log.info("bot.setup", bot=self.name, portal=self._base)
 
     def teardown(self) -> None:
+        # Cada cierre es independiente: si el navegador se cayó, cerrar el contexto falla, y sin
+        # detener Playwright no se puede volver a iniciar en este hilo.
+        closers: list[Callable[[], None]] = []
         if self._context:
-            self._context.close()
+            closers.append(self._context.close)
         if self._browser:
-            self._browser.close()
+            closers.append(self._browser.close)
         if self._pw:
-            self._pw.stop()
+            closers.append(self._pw.stop)
+        self._context = self._browser = self._pw = None
+        for close in closers:
+            try:
+                close()
+            except Exception as exc:
+                log.warning("bot.teardown_failed", bot=self.name, error=type(exc).__name__)
 
     def run(self, ctx: BotContext, payload: dict[str, Any]) -> BotResult:
         try:

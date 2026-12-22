@@ -232,8 +232,10 @@ async function openDetail(id) {
 }
 
 async function refresh() {
+  const { status } = state;
   try {
-    const [summary, bots, tasks] = await Promise.all([api.summary(), api.bots(), api.tasks(state.status)]);
+    const [summary, bots, tasks] = await Promise.all([api.summary(), api.bots(), api.tasks(status)]);
+    if (status !== state.status) return; // cambió el filtro: ya viene otra respuesta
     renderSummary(summary);
     renderBots(bots);
     renderTasks(tasks);

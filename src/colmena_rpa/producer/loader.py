@@ -23,13 +23,21 @@ TASK_NAMESPACE = UUID("6f1c7a52-3d4e-5b8a-9c0d-2e7f4a1b9c35")
 _RELATIVE_DATE = re.compile(r"^(?:hoy)?\s*(?:([+-])\s*(\d{1,4})\s*d?)?$", re.IGNORECASE)
 
 
+#: Identificadores, no números: se conservan como texto con sus ceros a la izquierda.
+_TEXT_COLUMNS = frozenset({"documento", "referencia"})
+
+_INTEGER = re.compile(r"[+-]?[0-9]{1,18}")
+_DECIMAL = re.compile(r"[+-]?[0-9]{1,18}\.[0-9]+")
+
+
 def _coerce(value: str) -> Any:
+    """Convierte números escritos como tales. ``nan``, ``inf`` o ``1_000`` (que ``float`` e
+    ``int`` de Python aceptan) quedan como texto y los rechaza la validación del bot."""
     value = value.strip()
-    for cast in (int, float):
-        try:
-            return cast(value)
-        except ValueError:
-            continue
+    if _INTEGER.fullmatch(value):
+        return int(value)
+    if _DECIMAL.fullmatch(value):
+        return float(value)
     return value
 
 
@@ -70,8 +78,7 @@ def read_tasks(
                 key = raw_key.strip()
                 if key.lower().startswith("fecha"):
                     payload[key] = resolve_date(raw_value, reference_day)
-                elif key == "documento":
-                    # Identificador, no número: se conservan los ceros a la izquierda.
+                elif key in _TEXT_COLUMNS:
                     payload[key] = raw_value.strip()
                 else:
                     payload[key] = _coerce(raw_value)

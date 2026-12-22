@@ -63,23 +63,22 @@ class Worker:
         self._channel: Any = None
         self._publisher: TaskPublisher | None = None
         self._running = True
+        self._backoff = 1.0
 
     # ------------------------------------------------------------------ ciclo de vida
     def run_forever(self) -> None:
         self._install_signal_handlers()
         self._heartbeat.start()
-        backoff = 1.0
         try:
             while self._running:
                 try:
                     self._consume()
-                    backoff = 1.0
                 except AMQPConnectionError as exc:
                     if not self._running:
                         break
-                    log.warning("worker.broker_unavailable", error=str(exc), retry_in=backoff)
-                    time.sleep(backoff)
-                    backoff = min(backoff * 2, 30)
+                    log.warning("worker.broker_unavailable", error=str(exc), retry_in=self._backoff)
+                    time.sleep(self._backoff)
+                    self._backoff = min(self._backoff * 2, 30)
         finally:
             self._shutdown()
 
@@ -104,6 +103,7 @@ class Worker:
             self._channel.basic_consume(queue=topology.queue, on_message_callback=self._on_message)
             log.info("worker.consuming", queue=topology.queue)
 
+        self._backoff = 1.0  # conexión sana: la próxima caída vuelve a empezar en 1 s
         self._channel.start_consuming()
         # start_consuming retorna tras stop(): dejar terminar la tarea en curso y confirmar.
         self._executor.submit(lambda: None).result()

@@ -33,7 +33,13 @@ class BotRegistry:
         if factory is None:
             raise UnknownProcessError(f"proceso no registrado en esta obrera: {process}")
         bot = factory()
-        bot.setup()
+        try:
+            bot.setup()
+        except Exception:
+            # Un arranque a medias (Playwright iniciado, navegador no) impediría el siguiente.
+            with contextlib.suppress(Exception):
+                bot.teardown()
+            raise
         self._instances[process] = bot
         return bot
 
